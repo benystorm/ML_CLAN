@@ -50,6 +50,13 @@ function db() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+    // Keep existing applications and add the optional phone field safely.
+    $phoneColumn = $pdo->query("SHOW COLUMNS FROM applications LIKE 'phone'")->fetch();
+    if (!$phoneColumn) {
+        $pdo->exec("ALTER TABLE applications ADD phone VARCHAR(30) NULL AFTER family_name");
+    }
+    $pdo->exec("ALTER TABLE applications MODIFY experience TEXT NOT NULL");
+
     $pdo->exec("CREATE TABLE IF NOT EXISTS support_messages (
         id INT AUTO_INCREMENT PRIMARY KEY,
         player_name VARCHAR(100) NOT NULL,
@@ -77,32 +84,37 @@ try {
         $action = $_POST['action'] ?? '';
 
         if ($action === 'apply') {
-            $fields = [
-                'real_name', 'family_name', 'experience',
-                'play_hours', 'rubika_id', 'age',
-                'game_username', 'city', 'reason',
-                'pvp_score', 'field_type'
-            ];
-
-            foreach ($fields as $field) {
-                if ($field !== 'family_name' &&
-                    trim($_POST[$field] ?? '') === '') {
+            $required = ['real_name', 'experience', 'play_hours', 'rubika_id', 'age', 'game_username', 'city', 'reason', 'pvp_score', 'field_type'];
+            foreach ($required as $field) {
+                if (trim($_POST[$field] ?? '') === '') {
                     throw new Exception("لطفاً همه سؤال‌های ضروری را پر کنید.");
                 }
             }
 
+            $age = (int)($_POST['age'] ?? 0);
+            $pvp = (int)($_POST['pvp_score'] ?? 0);
+            if ($age < 1 || $age > 120) throw new Exception("سن باید بین ۱ تا ۱۲۰ باشد.");
+            if ($pvp < 1 || $pvp > 10) throw new Exception("امتیاز PVP باید بین ۱ تا ۱۰ باشد.");
+
             $stmt = $pdo->prepare("INSERT INTO applications
-                (real_name, family_name, experience, play_hours,
+                (real_name, family_name, phone, experience, play_hours,
                 rubika_id, age, game_username, city, reason,
                 pvp_score, field_type)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-
-            $values = [];
-            foreach ($fields as $field) {
-                $values[] = trim($_POST[$field] ?? '');
-            }
-
-            $stmt->execute($values);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([
+                trim($_POST['real_name'] ?? ''),
+                trim($_POST['family_name'] ?? ''),
+                trim($_POST['phone'] ?? '') ?: null,
+                trim($_POST['experience'] ?? ''),
+                trim($_POST['play_hours'] ?? ''),
+                trim($_POST['rubika_id'] ?? ''),
+                (string)$age,
+                trim($_POST['game_username'] ?? ''),
+                trim($_POST['city'] ?? ''),
+                trim($_POST['reason'] ?? ''),
+                (string)$pvp,
+                trim($_POST['field_type'] ?? '')
+            ]);
             $success = "درخواست عضویت شما با موفقیت ثبت شد!";
         }
 
@@ -192,30 +204,19 @@ try {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ML CLAN</title>
+<title>ML CLAN | درخواست عضویت</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#090909;color:#fff;font-family:Tahoma,Arial,sans-serif}
-header{text-align:center;background:#111;padding:28px 12px;border-bottom:2px solid #d6ad45}
-.logo{font-size:35px;font-weight:bold;color:#e7bd53}
-header p{color:#ccc}
-nav{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;padding:18px}
-nav a,.btn{background:#d6ad45;color:#111;padding:12px 17px;border-radius:8px;text-decoration:none;font-weight:bold;border:0;cursor:pointer}
-main{max-width:850px;margin:25px auto;padding:12px}
-.hero{text-align:center;padding:35px 10px}
-h1,h2{color:#e7bd53}
-.card{background:#151515;border:1px solid #514020;border-radius:14px;padding:22px;margin:20px 0}
-p{line-height:2;color:#ddd}
-input,textarea,select{width:100%;padding:13px;margin:8px 0 17px;background:#090909;border:1px solid #554321;border-radius:8px;color:white;font-family:Tahoma}
-label{color:#e7bd53}
-button{font-family:Tahoma}
-.btn{display:inline-block;margin:4px}
-.success{background:#12351d;padding:12px;border-radius:8px;color:#a8f0b5}
-.error{background:#421919;padding:12px;border-radius:8px;color:#ffaaaa}
-.item{background:#202020;border:1px solid #514020;padding:15px;margin:12px 0;border-radius:10px;overflow-wrap:anywhere}
-.small{color:#aaa;font-size:13px}
-footer{text-align:center;color:#999;padding:30px}
-hr{border-color:#44351c}
+:root{--gold:#d9a52b;--bg:#090909;--panel:#141414;--line:#303030;--muted:#aaa}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#242014 0,#090909 52%);color:#f5f5f5;font-family:Vazirmatn,Tahoma,sans-serif;min-height:100vh}
+header{text-align:center;background:#111;padding:25px 12px;border-bottom:2px solid #d6ad45}.logo{font-size:38px;font-weight:800;letter-spacing:4px;color:var(--gold);text-shadow:0 0 24px #d9a52b55}header p{color:#ccc}
+nav{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;padding:18px}nav a,.btn{background:linear-gradient(100deg,#a97814,#f0c45a);color:#15110a;padding:12px 17px;border-radius:10px;text-decoration:none;font-weight:800;border:0;cursor:pointer}
+main{max-width:850px;margin:25px auto;padding:12px}.hero{text-align:center;padding:25px 10px}.hero h1,h1,h2{color:#e7bd53}
+.card{background:linear-gradient(145deg,#171717,#101010);border:1px solid #3b321d;border-radius:20px;padding:24px;margin:20px 0;box-shadow:0 18px 60px #0006}p{line-height:2;color:#ddd}
+label{display:block;color:#e7bd53;font-weight:700;margin:18px 0 8px}input,textarea,select{width:100%;background:#0b0b0b;border:1px solid #393939;color:#fff;border-radius:11px;padding:13px;font:inherit;outline:none;margin:7px 0 14px}input:focus,textarea:focus,select:focus{border-color:var(--gold)}textarea{min-height:90px;resize:vertical}button{font-family:Vazirmatn,Tahoma,sans-serif}.btn{display:inline-block;margin:4px}.join-btn{width:100%;margin-top:24px;padding:14px;font-size:16px}
+.pill{display:inline-block;border:1px solid #4b3b19;color:var(--gold);border-radius:30px;padding:4px 13px;font-size:12px}.shield{width:100%;height:145px;border:1px solid #5a451d;border-radius:16px;background:linear-gradient(135deg,#171717,#29200e);display:grid;place-items:center;margin:15px 0;color:var(--gold);font-size:64px;font-weight:800;letter-spacing:5px}.sub{color:var(--muted);font-size:13px;margin:0}.hint{font-size:12px;color:#aaa;margin:0 0 8px}.radios{display:flex;flex-wrap:wrap;gap:10px}.choice{display:flex;align-items:center;gap:8px;background:#0b0b0b;border:1px solid #333;border-radius:10px;padding:10px 12px;font-size:14px;margin:0}.choice input{width:auto;margin:0;accent-color:var(--gold)}input[type=range]{accent-color:var(--gold);padding:0}.score{color:var(--gold);font-size:25px;font-weight:800}.success{background:#12351d;padding:12px;border-radius:8px;color:#a8f0b5}.error{background:#421919;padding:12px;border-radius:8px;color:#ffaaaa}.item{background:#0d0d0d;border:1px solid #393939;padding:15px;margin:12px 0;border-radius:13px;overflow-wrap:anywhere}.small{color:#aaa;font-size:13px}footer{text-align:center;color:#999;padding:30px}.toprow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}hr{border-color:#44351c}
+@media(max-width:520px){.card{padding:17px}.logo{font-size:32px}}
 </style>
 </head>
 <body>
@@ -270,7 +271,7 @@ hr{border-color:#44351c}
 <p class="small">تاریخ: <?=e($a['created_at'])?> | وضعیت: <?=e($a['status'])?></p>
 <?php
 $labels = [
-'real_name'=>'نام واقعی','family_name'=>'فامیل',
+'real_name'=>'نام واقعی','family_name'=>'فامیل','phone'=>'شماره موبایل',
 'experience'=>'سابقه ماینکرفت بدراک','play_hours'=>'ساعات بازی روزانه',
 'rubika_id'=>'آیدی روبیکا','age'=>'سن',
 'game_username'=>'یوزرنیم بازی','city'=>'استان و شهر',
@@ -316,53 +317,37 @@ foreach ($labels as $key=>$label):
 </section>
 
 <section class="card" id="join">
-<h2>فرم درخواست عضویت</h2>
+<header style="background:transparent;border:0;padding:0;margin-bottom:24px">
+<div class="logo">ML CLAN</div><span class="pill">فرم رسمی عضویت</span>
+<div class="shield">ML</div><h1>فرم ورود به کلن ML</h1>
+<p class="sub">لطفاً اطلاعات خود را دقیق و صادقانه وارد کنید.</p>
+</header>
 <form method="post">
 <input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>">
 <input type="hidden" name="action" value="apply">
-
-<label>۱. نام واقعی</label>
-<input name="real_name" required>
-
-<label>۲. فامیل (اختیاری)</label>
-<input name="family_name">
-
-<label>۳. سابقه بازی در Minecraft Bedrock</label>
-<input name="experience" placeholder="مثلاً ۲ سال" required>
-
-<label>۴. روزانه چند ساعت بازی می‌کنی؟</label>
-<input name="play_hours" required>
-
-<label>۵. آیدی روبیکا (مثلاً rubika@)</label>
-<input name="rubika_id" required>
-
-<label>۶. سن</label>
-<input name="age" required>
-
-<label>۷. یوزرنیم داخل بازی</label>
-<input name="game_username" required>
-
-<label>۸. استان و شهر</label>
-<input name="city" required>
-
-<label>۹. دلیل عضویت در ML چیست؟</label>
-<textarea name="reason" required></textarea>
-
-<label>۱۰. امتیاز صادقانه خودت در PVP از ۱۰</label>
-<input name="pvp_score" required>
-
-<label>۱۱. زمینه فعالیت مورد علاقه</label>
-<select name="field_type" required>
-<option value="">انتخاب کن</option>
-<option value="PVP">PVP</option>
-<option value="BUILD">BUILD</option>
-<option value="هر دو">هر دو</option>
-</select>
-
-<button class="btn">ثبت درخواست عضویت</button>
+<label>۱. نام واقعی *</label><input name="real_name" required maxlength="80" placeholder="نام واقعی شما">
+<label>۲. فامیل (اختیاری)</label><input name="family_name" maxlength="80" placeholder="نام خانوادگی">
+<label>۳. شماره موبایل (اختیاری)</label><p class="hint">شماره موبایل فقط جهت اعتماد است. اگر مشکلی دارید که جدی است، این قسمت را خالی بگذارید. شماره فقط برای مدیران مجاز قابل مشاهده خواهد بود.</p><input name="phone" type="tel" maxlength="30" placeholder="شماره موبایل">
+<label>۴. سابقه بازی در ماینکرفت بدراک *</label><textarea name="experience" required maxlength="1000" placeholder="مثلاً ۲ سال سابقه بازی دارم..."></textarea>
+<label>۵. چند ساعت در روز می‌توانید پلی بدهید؟ *</label><div class="radios">
+<label class="choice"><input type="radio" name="play_hours" value="کمتر از ۱ ساعت" required> کمتر از ۱ ساعت</label>
+<label class="choice"><input type="radio" name="play_hours" value="۱ تا ۲ ساعت"> ۱ تا ۲ ساعت</label>
+<label class="choice"><input type="radio" name="play_hours" value="۲ تا ۴ ساعت"> ۲ تا ۴ ساعت</label>
+<label class="choice"><input type="radio" name="play_hours" value="۴ تا ۶ ساعت"> ۴ تا ۶ ساعت</label>
+<label class="choice"><input type="radio" name="play_hours" value="بیشتر از ۶ ساعت"> بیشتر از ۶ ساعت</label></div>
+<label>۶. آیدی روبیکا (مثال: rubika@) *</label><input name="rubika_id" required maxlength="100" placeholder="rubika@">
+<label>۷. سن *</label><input name="age" type="number" min="1" max="120" required placeholder="سن شما">
+<label>۸. یوزرنیم (اسم داخل بازی) *</label><input name="game_username" required maxlength="80" placeholder="Minecraft Username">
+<label>۹. استان / شهر *</label><input name="city" required maxlength="120" placeholder="مثلاً کرمان / کرمان">
+<label>۱۰. چرا می‌خواهید عضو کلن ML شوید؟ *</label><textarea name="reason" required maxlength="1500" placeholder="دلیل خود را بنویسید..."></textarea>
+<label>۱۱. به PVP خود صادقانه نمره دهید</label><div class="score"><span id="score">5</span> از ۱۰</div><input name="pvp_score" id="pvp" type="range" min="1" max="10" value="5">
+<label>۱۲. در چه زمینه‌ای عضو کلن می‌شوید؟ *</label><div class="radios">
+<label class="choice"><input type="radio" name="field_type" value="BUILD" required> BUILD 🏗️</label>
+<label class="choice"><input type="radio" name="field_type" value="PVP"> PVP ⚔️</label>
+<label class="choice"><input type="radio" name="field_type" value="هر دو"> هر دو</label></div>
+<button class="btn join-btn">ارسال درخواست عضویت</button>
 </form>
 </section>
-
 <section class="card" id="support">
 <h2>ارتباط با مدیریت</h2>
 <form method="post">
@@ -405,5 +390,6 @@ foreach ($labels as $key=>$label):
 </main>
 
 <footer>© ML CLAN - تمامی حقوق محفوظ است</footer>
+<script>const pvp=document.getElementById("pvp");if(pvp){pvp.addEventListener("input",()=>{document.getElementById("score").textContent=pvp.value;});}</script>
 </body>
 </html>
